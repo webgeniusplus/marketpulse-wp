@@ -31,6 +31,13 @@ class Audit_Data {
     public function register_routes() {
         $namespace = 'bizgrowhub/v1';
         
+        // Add CORS headers for all BizGrowHub endpoints
+        add_action( 'rest_api_init', function() {
+            header( 'Access-Control-Allow-Origin: *' );
+            header( 'Access-Control-Allow-Methods: GET, POST, OPTIONS' );
+            header( 'Access-Control-Allow-Headers: Content-Type, Authorization' );
+        });
+        
         // Load security scanner
         require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
         
@@ -1573,14 +1580,24 @@ class Audit_Data {
      * Run security scan
      */
     public function run_security_scan( $request ) {
-        $scanner = new BizGrowHub_Security_Scanner();
-        
-        $result = $scanner->run_full_scan();
-        
-        return new \WP_REST_Response( array(
-            'success' => true,
-            'data' => $result,
-        ), 200 );
+        try {
+            if ( ! class_exists( 'BizGrowHub_Security_Scanner' ) ) {
+                require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+            }
+            
+            $scanner = new BizGrowHub_Security_Scanner();
+            $result = $scanner->run_full_scan();
+            
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'data' => $result,
+            ), 200 );
+        } catch ( Exception $e ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'error' => $e->getMessage(),
+            ), 500 );
+        }
     }
     
     /**
@@ -1641,13 +1658,24 @@ class Audit_Data {
      * Get optimization status
      */
     public function get_optimization_status( $request ) {
-        $manager = new BizGrowHub_Optimization_Manager();
-        $status = $manager->get_optimization_status();
-        
-        return new \WP_REST_Response( array(
-            'success' => true,
-            'data' => $status,
-        ), 200 );
+        try {
+            if ( ! class_exists( 'BizGrowHub_Optimization_Manager' ) ) {
+                require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+            }
+            
+            $manager = new BizGrowHub_Optimization_Manager();
+            $status = $manager->get_optimization_status();
+            
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'data' => $status,
+            ), 200 );
+        } catch ( Exception $e ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'error' => $e->getMessage(),
+            ), 500 );
+        }
     }
     
     /**
