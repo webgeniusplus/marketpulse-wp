@@ -598,12 +598,24 @@ class Audit_Data {
      */
     private function get_optimization_status_summary() {
         try {
-            if ( ! class_exists( 'BizGrowHub_Optimization_Manager' ) ) {
-                require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+            if ( ! class_exists( 'BizGrowHub\\BizGrowHub_Optimization_Manager' ) ) {
+                $file_path = plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+                if ( file_exists( $file_path ) ) {
+                    require_once $file_path;
+                }
             }
             
-            $manager = new BizGrowHub_Optimization_Manager();
-            return $manager->get_optimization_status();
+            if ( class_exists( 'BizGrowHub\\BizGrowHub_Optimization_Manager' ) ) {
+                $manager = new BizGrowHub_Optimization_Manager();
+                return $manager->get_optimization_status();
+            }
+            
+            // Return default if class not found
+            return array(
+                'enabled_count' => 0,
+                'applied_preset' => '',
+                'categories' => array(),
+            );
         } catch ( Exception $e ) {
             return array(
                 'enabled_count' => 0,
@@ -619,12 +631,25 @@ class Audit_Data {
     private function get_security_scanner_summary() {
         try {
             // Load class if not already loaded
-            if ( ! class_exists( 'BizGrowHub_Security_Scanner' ) ) {
-                require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+            if ( ! class_exists( 'BizGrowHub\\BizGrowHub_Security_Scanner' ) ) {
+                $file_path = plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+                if ( file_exists( $file_path ) ) {
+                    require_once $file_path;
+                }
             }
             
-            $scanner = new BizGrowHub_Security_Scanner();
-            return $scanner->get_security_summary();
+            if ( class_exists( 'BizGrowHub\\BizGrowHub_Security_Scanner' ) ) {
+                $scanner = new BizGrowHub_Security_Scanner();
+                return $scanner->get_security_summary();
+            }
+            
+            // Return default if class not found
+            return array(
+                'last_scan' => null,
+                'threats_found' => 0,
+                'files_scanned' => 0,
+                'quarantined' => 0,
+            );
         } catch ( Exception $e ) {
             return array(
                 'status' => 'error',
