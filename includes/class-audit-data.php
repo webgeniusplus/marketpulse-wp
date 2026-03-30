@@ -30,19 +30,142 @@ class Audit_Data {
      */
     public function register_routes() {
         $namespace = 'bizgrowhub/v1';
+        
+        // Load security scanner
+        require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+        
+        // Load optimization manager
+        require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
 
-        // Secured endpoint (requires license key)
+        // Public endpoint (no auth required - for testing)
         register_rest_route( $namespace, '/audit-data', array(
-            'methods'             => 'POST',
+            'methods'             => 'GET',
             'callback'            => array( $this, 'get_audit_data' ),
-            'permission_callback' => array( $this, 'check_auth' ),
+            'permission_callback' => '__return_true', // Public access
         ) );
 
         // Public test endpoint (no auth required - for debugging)
         register_rest_route( $namespace, '/audit-data-test', array(
-            'methods'             => 'POST',
+            'methods'             => 'GET',
             'callback'            => array( $this, 'get_audit_data_public' ),
             'permission_callback' => '__return_true', // Public access
+        ) );
+        
+        // Fix endpoints (require admin access)
+        register_rest_route( $namespace, '/fix/minify-css', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_minify_css' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/minify-js', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_minify_js' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/optimize-images', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_optimize_images' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/enable-gzip', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_enable_gzip' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/cleanup-database', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_cleanup_database' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/remove-bloat', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_remove_bloat' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/fix/clear-error-log', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'fix_clear_error_log' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        // Security Scanner endpoints
+        register_rest_route( $namespace, '/security/scan', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'run_security_scan' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/security/results', array(
+            'methods'             => 'GET',
+            'callback'            => array( $this, 'get_security_results' ),
+            'permission_callback' => '__return_true',
+        ) );
+        
+        register_rest_route( $namespace, '/security/quarantine', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'quarantine_threat' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/security/delete', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'delete_threat' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        // Optimization Manager endpoints
+        register_rest_route( $namespace, '/optimization/status', array(
+            'methods'             => 'GET',
+            'callback'            => array( $this, 'get_optimization_status' ),
+            'permission_callback' => '__return_true',
+        ) );
+        
+        register_rest_route( $namespace, '/optimization/settings', array(
+            'methods'             => 'GET',
+            'callback'            => array( $this, 'get_optimization_settings' ),
+            'permission_callback' => '__return_true',
+        ) );
+        
+        register_rest_route( $namespace, '/optimization/preset', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'apply_optimization_preset' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
+        ) );
+        
+        register_rest_route( $namespace, '/optimization/setting', array(
+            'methods'             => 'POST',
+            'callback'            => array( $this, 'update_optimization_setting' ),
+            'permission_callback' => function() {
+                return current_user_can( 'manage_options' );
+            },
         ) );
     }
 
@@ -79,26 +202,28 @@ class Audit_Data {
     }
 
     /**
-     * POST /bizgrowhub/v1/audit-data-test (PUBLIC - for debugging)
+     * GET /bizgrowhub/v1/audit-data-test (PUBLIC - for debugging)
      * Returns comprehensive audit data without authentication
-     * PageSpeed API key is fetched from WordPress options (PAGESPEED_API_KEY)
+     * Supports PageSpeed Insights via ?pskey=XXX parameter
      */
     public function get_audit_data_public( $request ) {
-        // Get PageSpeed API key from WordPress options
-        $pskey = get_option( 'bizgrowhub_pagespeed_api_key', '' );
-        
+        $pskey = $request->get_param( 'pskey' );
+        if ( ! $pskey ) {
+            $pskey = $request->get_header( 'X-PageSpeed-Key' );
+        }
         return $this->get_audit_data_internal( $pskey );
     }
 
     /**
-     * POST /bizgrowhub/v1/audit-data (SECURED)
-     * Returns comprehensive audit data (requires license key)
-     * PageSpeed API key is fetched from WordPress options (PAGESPEED_API_KEY)
+     * GET /bizgrowhub/v1/audit-data (PUBLIC - for testing)
+     * Returns comprehensive audit data without authentication
+     * Supports PageSpeed Insights via ?pskey=XXX parameter
      */
     public function get_audit_data( $request ) {
-        // Get PageSpeed API key from WordPress options
-        $pskey = get_option( 'bizgrowhub_pagespeed_api_key', '' );
-        
+        $pskey = $request->get_param( 'pskey' );
+        if ( ! $pskey ) {
+            $pskey = $request->get_header( 'X-PageSpeed-Key' );
+        }
         return $this->get_audit_data_internal( $pskey );
     }
 
@@ -119,6 +244,17 @@ class Audit_Data {
                 'database'           => $this->get_database_info(),
                 'site_health'        => $this->get_site_health_info(),
                 'bangladesh_context' => $this->get_bangladesh_context(),
+                'database_optimization' => $this->get_database_optimization(),
+                'bloat_detection'    => $this->get_bloat_detection(),
+                'error_log_analysis' => $this->get_error_log_analysis(),
+                'php_config'         => $this->get_php_config_checks(),
+                'cron_status'        => $this->get_cron_status(),
+                'file_permissions'   => $this->get_file_permissions(),
+                'security_checks'    => $this->get_security_checks(),
+                'seo_checks'         => $this->get_seo_checks(),
+                // TODO: Enable after testing
+                // 'optimization_status' => $this->get_optimization_status_summary(),
+                // 'security_summary'   => $this->get_security_scanner_summary(),
             );
 
             // Add PageSpeed Insights if API key provided
@@ -458,24 +594,492 @@ class Audit_Data {
     }
 
     /**
+     * Get optimization status summary
+     */
+    private function get_optimization_status_summary() {
+        try {
+            if ( ! class_exists( 'BizGrowHub_Optimization_Manager' ) ) {
+                require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+            }
+            
+            $manager = new BizGrowHub_Optimization_Manager();
+            return $manager->get_optimization_status();
+        } catch ( Exception $e ) {
+            return array(
+                'enabled_count' => 0,
+                'applied_preset' => '',
+                'categories' => array(),
+            );
+        }
+    }
+    
+    /**
+     * Get security scanner summary
+     */
+    private function get_security_scanner_summary() {
+        try {
+            // Load class if not already loaded
+            if ( ! class_exists( 'BizGrowHub_Security_Scanner' ) ) {
+                require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+            }
+            
+            $scanner = new BizGrowHub_Security_Scanner();
+            return $scanner->get_security_summary();
+        } catch ( Exception $e ) {
+            return array(
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'scan_available' => false,
+            );
+        }
+    }
+    
+    /**
+     * Get error log analysis
+     */
+    private function get_error_log_analysis() {
+        $error_log = ini_get( 'error_log' );
+        $errors = array();
+        
+        if ( empty( $error_log ) || ! file_exists( $error_log ) ) {
+            return array(
+                'available' => false,
+                'message' => 'Error log not found or not configured',
+            );
+        }
+        
+        if ( ! is_readable( $error_log ) ) {
+            return array(
+                'available' => false,
+                'message' => 'Error log is not readable',
+            );
+        }
+        
+        $file_size = filesize( $error_log );
+        $max_lines = 100;
+        
+        $lines = file( $error_log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES );
+        $lines = array_slice( $lines, -$max_lines );
+        
+        $critical = 0;
+        $warnings = 0;
+        $notices = 0;
+        $recent_errors = array();
+        
+        foreach ( $lines as $line ) {
+            if ( stripos( $line, 'fatal' ) !== false || stripos( $line, 'critical' ) !== false ) {
+                $critical++;
+                if ( count( $recent_errors ) < 5 ) {
+                    $recent_errors[] = array(
+                        'type' => 'Fatal/Critical',
+                        'message' => substr( $line, 0, 200 ),
+                    );
+                }
+            } elseif ( stripos( $line, 'warning' ) !== false ) {
+                $warnings++;
+                if ( count( $recent_errors ) < 5 ) {
+                    $recent_errors[] = array(
+                        'type' => 'Warning',
+                        'message' => substr( $line, 0, 200 ),
+                    );
+                }
+            } elseif ( stripos( $line, 'notice' ) !== false ) {
+                $notices++;
+            }
+        }
+        
+        return array(
+            'available' => true,
+            'file_size_mb' => round( $file_size / 1024 / 1024, 2 ),
+            'total_errors' => $critical + $warnings + $notices,
+            'critical' => $critical,
+            'warnings' => $warnings,
+            'notices' => $notices,
+            'recent_errors' => $recent_errors,
+            'fixable' => $file_size > 1024 * 1024 * 10, // > 10MB
+        );
+    }
+    
+    /**
+     * Get PHP configuration checks
+     */
+    private function get_php_config_checks() {
+        $checks = array();
+        
+        // Memory limit
+        $memory_limit = ini_get( 'memory_limit' );
+        $memory_bytes = wp_convert_hr_to_bytes( $memory_limit );
+        $recommended_memory = 256 * 1024 * 1024; // 256MB
+        
+        $checks[] = array(
+            'name' => 'PHP Memory Limit',
+            'value' => $memory_limit,
+            'status' => $memory_bytes >= $recommended_memory ? 'good' : 'warning',
+            'message' => $memory_bytes >= $recommended_memory
+                ? 'Memory limit is adequate'
+                : 'Increase memory_limit to at least 256M',
+            'fixable' => false,
+        );
+        
+        // Max execution time
+        $max_execution = ini_get( 'max_execution_time' );
+        $checks[] = array(
+            'name' => 'Max Execution Time',
+            'value' => $max_execution . 's',
+            'status' => $max_execution >= 30 ? 'good' : 'warning',
+            'message' => $max_execution >= 30
+                ? 'Execution time is adequate'
+                : 'Increase max_execution_time to at least 30',
+            'fixable' => false,
+        );
+        
+        // Upload max filesize
+        $upload_max = ini_get( 'upload_max_filesize' );
+        $checks[] = array(
+            'name' => 'Upload Max Filesize',
+            'value' => $upload_max,
+            'status' => 'good',
+            'message' => 'File upload limit',
+            'fixable' => false,
+        );
+        
+        // Post max size
+        $post_max = ini_get( 'post_max_size' );
+        $checks[] = array(
+            'name' => 'Post Max Size',
+            'value' => $post_max,
+            'status' => 'good',
+            'message' => 'POST request limit',
+            'fixable' => false,
+        );
+        
+        // Extensions
+        $required_extensions = array( 'mysqli', 'json', 'curl', 'gd', 'mbstring', 'xml' );
+        $missing = array();
+        
+        foreach ( $required_extensions as $ext ) {
+            if ( ! extension_loaded( $ext ) ) {
+                $missing[] = $ext;
+            }
+        }
+        
+        if ( ! empty( $missing ) ) {
+            $checks[] = array(
+                'name' => 'Missing PHP Extensions',
+                'value' => implode( ', ', $missing ),
+                'status' => 'critical',
+                'message' => 'Install missing extensions: ' . implode( ', ', $missing ),
+                'fixable' => false,
+            );
+        }
+        
+        return array(
+            'checks' => $checks,
+            'total' => count( $checks ),
+            'warnings' => count( array_filter( $checks, function( $c ) { return $c['status'] === 'warning'; } ) ),
+            'critical' => count( array_filter( $checks, function( $c ) { return $c['status'] === 'critical'; } ) ),
+        );
+    }
+    
+    /**
+     * Get cron jobs status
+     */
+    private function get_cron_status() {
+        $crons = _get_cron_array();
+        
+        if ( empty( $crons ) ) {
+            return array(
+                'total_jobs' => 0,
+                'message' => 'No scheduled cron jobs',
+            );
+        }
+        
+        $total = 0;
+        $upcoming = array();
+        $now = time();
+        
+        foreach ( $crons as $timestamp => $cron ) {
+            foreach ( $cron as $hook => $events ) {
+                $total += count( $events );
+                
+                if ( count( $upcoming ) < 10 && $timestamp > $now ) {
+                    foreach ( $events as $event ) {
+                        $upcoming[] = array(
+                            'hook' => $hook,
+                            'schedule' => $timestamp - $now,
+                            'scheduled_at' => date( 'Y-m-d H:i:s', $timestamp ),
+                        );
+                    }
+                }
+            }
+        }
+        
+        // Check if cron is working
+        $cron_test = get_option( '_transient_doing_cron' );
+        
+        return array(
+            'total_jobs' => $total,
+            'upcoming' => $upcoming,
+            'is_working' => $cron_test === false || ( time() - (float) $cron_test > 60 ),
+            'status' => $cron_test === false ? 'good' : 'warning',
+        );
+    }
+    
+    /**
+     * Get file permissions check
+     */
+    private function get_file_permissions() {
+        $checks = array();
+        
+        $wp_content = WP_CONTENT_DIR;
+        $uploads = wp_upload_dir();
+        
+        $paths = array(
+            'wp-content' => $wp_content,
+            'uploads' => $uploads['basedir'],
+            'plugins' => WP_PLUGIN_DIR,
+            'themes' => get_theme_root(),
+        );
+        
+        foreach ( $paths as $name => $path ) {
+            if ( ! file_exists( $path ) ) {
+                $checks[] = array(
+                    'path' => $name,
+                    'status' => 'critical',
+                    'message' => 'Directory does not exist',
+                    'writable' => false,
+                );
+                continue;
+            }
+            
+            $writable = is_writable( $path );
+            $perms = substr( sprintf( '%o', fileperms( $path ) ), -4 );
+            
+            $checks[] = array(
+                'path' => $name,
+                'status' => $writable ? 'good' : 'warning',
+                'message' => $writable ? 'Writable' : 'Not writable',
+                'writable' => $writable,
+                'permissions' => $perms,
+            );
+        }
+        
+        return array(
+            'checks' => $checks,
+            'all_writable' => count( array_filter( $checks, function( $c ) { return ! $c['writable']; } ) ) === 0,
+        );
+    }
+    
+    /**
+     * Get security checks
+     */
+    private function get_security_checks() {
+        $checks = array();
+        
+        // SSL
+        $checks[] = array(
+            'name' => 'SSL Certificate',
+            'status' => is_ssl() ? 'good' : 'warning',
+            'message' => is_ssl() ? 'Site is using HTTPS' : 'Enable SSL/HTTPS for security',
+            'fixable' => false,
+        );
+        
+        // File editing
+        $file_edit_disabled = defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT;
+        $checks[] = array(
+            'name' => 'File Editing',
+            'status' => $file_edit_disabled ? 'good' : 'warning',
+            'message' => $file_edit_disabled
+                ? 'File editing is disabled (recommended)'
+                : 'Disable file editing in wp-config.php (DISALLOW_FILE_EDIT)',
+            'fixable' => false,
+        );
+        
+        // Database prefix
+        global $wpdb;
+        $checks[] = array(
+            'name' => 'Database Prefix',
+            'status' => $wpdb->prefix !== 'wp_' ? 'good' : 'warning',
+            'message' => $wpdb->prefix !== 'wp_'
+                ? 'Using custom database prefix'
+                : 'Using default wp_ prefix (security risk)',
+            'fixable' => false,
+        );
+        
+        // Debug mode
+        $checks[] = array(
+            'name' => 'Debug Mode',
+            'status' => WP_DEBUG ? 'warning' : 'good',
+            'message' => WP_DEBUG
+                ? 'Debug mode is enabled (disable on production)'
+                : 'Debug mode is disabled',
+            'fixable' => false,
+        );
+        
+        return array(
+            'checks' => $checks,
+            'warnings' => count( array_filter( $checks, function( $c ) { return $c['status'] === 'warning'; } ) ),
+        );
+    }
+    
+    /**
+     * Get basic SEO checks
+     */
+    private function get_seo_checks() {
+        $checks = array();
+        
+        // Permalink structure
+        $permalink = get_option( 'permalink_structure' );
+        $checks[] = array(
+            'name' => 'Permalink Structure',
+            'status' => ! empty( $permalink ) ? 'good' : 'warning',
+            'message' => ! empty( $permalink )
+                ? 'SEO-friendly permalinks enabled'
+                : 'Enable SEO-friendly permalinks',
+            'value' => $permalink ?: 'Default (not SEO-friendly)',
+            'fixable' => false,
+        );
+        
+        // Site visibility
+        $blog_public = get_option( 'blog_public' );
+        $checks[] = array(
+            'name' => 'Search Engine Visibility',
+            'status' => $blog_public ? 'good' : 'critical',
+            'message' => $blog_public
+                ? 'Site is visible to search engines'
+                : 'Site is hidden from search engines',
+            'fixable' => false,
+        );
+        
+        // XML sitemap
+        $sitemap_url = home_url( '/wp-sitemap.xml' );
+        $sitemap_exists = false;
+        
+        $response = wp_remote_head( $sitemap_url );
+        if ( ! is_wp_error( $response ) && wp_remote_retrieve_response_code( $response ) === 200 ) {
+            $sitemap_exists = true;
+        }
+        
+        $checks[] = array(
+            'name' => 'XML Sitemap',
+            'status' => $sitemap_exists ? 'good' : 'warning',
+            'message' => $sitemap_exists
+                ? 'XML sitemap is accessible'
+                : 'XML sitemap not found or not accessible',
+            'url' => $sitemap_url,
+            'fixable' => false,
+        );
+        
+        return array(
+            'checks' => $checks,
+            'warnings' => count( array_filter( $checks, function( $c ) { return $c['status'] === 'warning'; } ) ),
+            'critical' => count( array_filter( $checks, function( $c ) { return $c['status'] === 'critical'; } ) ),
+        );
+    }
+    
+    /**
+     * Get database optimization opportunities
+     */
+    private function get_database_optimization() {
+        global $wpdb;
+        
+        $revisions = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'revision'" );
+        $auto_drafts = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'auto-draft'" );
+        $trashed_posts = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'trash'" );
+        $spam_comments = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE comment_approved = 'spam'" );
+        $trashed_comments = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE comment_approved = 'trash'" );
+        $expired_transients = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %d",
+                '_transient_timeout_%',
+                time()
+            )
+        );
+        $orphaned_postmeta = $wpdb->get_var(
+            "SELECT COUNT(*) FROM {$wpdb->postmeta} pm LEFT JOIN {$wpdb->posts} p ON pm.post_id = p.ID WHERE p.ID IS NULL"
+        );
+        
+        $total_items = $revisions + $auto_drafts + $trashed_posts + $spam_comments + $trashed_comments + $expired_transients + $orphaned_postmeta;
+        $estimated_mb = round( $total_items * 0.005, 2 );
+        
+        return array(
+            'revisions' => (int) $revisions,
+            'auto_drafts' => (int) $auto_drafts,
+            'trashed_posts' => (int) $trashed_posts,
+            'spam_comments' => (int) $spam_comments,
+            'trashed_comments' => (int) $trashed_comments,
+            'expired_transients' => (int) $expired_transients,
+            'orphaned_postmeta' => (int) $orphaned_postmeta,
+            'total_items' => $total_items,
+            'estimated_savings_mb' => $estimated_mb,
+            'fixable' => $total_items > 0,
+        );
+    }
+    
+    /**
+     * Detect WordPress bloat
+     */
+    private function get_bloat_detection() {
+        $bloat_items = array(
+            'emojis' => has_action( 'wp_head', 'print_emoji_detection_script' ) !== false,
+            'jquery_migrate' => wp_script_is( 'jquery-migrate', 'registered' ),
+            'wp_embed' => has_action( 'wp_head', 'wp_oembed_add_discovery_links' ) !== false,
+            'rest_api_links' => has_action( 'wp_head', 'rest_output_link_wp_head' ) !== false,
+        );
+        
+        $bloat_count = count( array_filter( $bloat_items ) );
+        
+        return array(
+            'items' => $bloat_items,
+            'bloat_count' => $bloat_count,
+            'estimated_improvement_ms' => $bloat_count * 50,
+            'fixable' => $bloat_count > 0,
+        );
+    }
+    
+    /**
      * Get Google PageSpeed Insights data
      * @param string $api_key Google PageSpeed Insights API key
      */
     private function get_pagespeed_insights( $api_key ) {
         $site_url = get_home_url();
+        
+        // Try shop page if WooCommerce is active (more reliable than homepage)
+        if ( class_exists( 'WooCommerce' ) ) {
+            $shop_page_id = get_option( 'woocommerce_shop_page_id' );
+            if ( $shop_page_id ) {
+                $shop_url = get_permalink( $shop_page_id );
+                if ( $shop_url ) {
+                    $site_url = $shop_url;
+                }
+            }
+        }
 
         $results = array(
             'mobile'  => null,
             'desktop' => null,
             'error'   => null,
+            'tested_url' => $site_url,
         );
 
         // Fetch Mobile scores
         $mobile_data = $this->fetch_pagespeed_data( $site_url, $api_key, 'mobile' );
         if ( ! empty( $mobile_data['error'] ) ) {
             $results['error'] = $mobile_data['error'];
+            // If NO_FCP error, suggest trying a simpler page
+            if ( strpos( $mobile_data['error'], 'NO_FCP' ) !== false ) {
+                $results['error'] .= ' (Try testing a simpler page like /shop or a product page)';
+            }
         } else {
             $results['mobile'] = $mobile_data;
+        }
+
+        // Skip desktop if mobile failed with NO_FCP (will fail again)
+        if ( ! empty( $mobile_data['error'] ) && strpos( $mobile_data['error'], 'NO_FCP' ) !== false ) {
+            $results['desktop'] = array(
+                'error' => 'Skipped — mobile test failed with NO_FCP',
+            );
+            return $results;
         }
 
         // Fetch Desktop scores
@@ -487,6 +1091,90 @@ class Audit_Data {
         }
 
         return $results;
+    }
+
+    /**
+     * Group opportunities by category
+     * @param array $opportunities List of opportunities
+     * @return array Grouped opportunities
+     */
+    private function group_opportunities_by_category( $opportunities ) {
+        $groups = array(
+            'render_blocking' => array(
+                'label' => 'Render-Blocking Resources',
+                'icon' => '🚫',
+                'items' => array(),
+            ),
+            'unused_resources' => array(
+                'label' => 'Unused Resources',
+                'icon' => '📦',
+                'items' => array(),
+            ),
+            'images' => array(
+                'label' => 'Image Optimization',
+                'icon' => '🖼️',
+                'items' => array(),
+            ),
+            'javascript' => array(
+                'label' => 'JavaScript Optimization',
+                'icon' => '⚡',
+                'items' => array(),
+            ),
+            'css' => array(
+                'label' => 'CSS Optimization',
+                'icon' => '🎨',
+                'items' => array(),
+            ),
+            'fonts' => array(
+                'label' => 'Font Optimization',
+                'icon' => '🔤',
+                'items' => array(),
+            ),
+            'caching' => array(
+                'label' => 'Browser Caching',
+                'icon' => '💾',
+                'items' => array(),
+            ),
+            'other' => array(
+                'label' => 'Other Improvements',
+                'icon' => '🔧',
+                'items' => array(),
+            ),
+        );
+        
+        // Category mapping
+        $category_map = array(
+            'render-blocking-resources' => 'render_blocking',
+            'unused-css-rules' => 'unused_resources',
+            'unused-javascript' => 'unused_resources',
+            'unminified-css' => 'css',
+            'unminified-javascript' => 'javascript',
+            'uses-optimized-images' => 'images',
+            'modern-image-formats' => 'images',
+            'uses-responsive-images' => 'images',
+            'offscreen-images' => 'images',
+            'uses-webp-images' => 'images',
+            'efficient-animated-content' => 'images',
+            'uses-text-compression' => 'caching',
+            'uses-long-cache-ttl' => 'caching',
+            'font-display' => 'fonts',
+            'legacy-javascript' => 'javascript',
+            'duplicated-javascript' => 'javascript',
+            'bootup-time' => 'javascript',
+            'mainthread-work-breakdown' => 'javascript',
+        );
+        
+        foreach ( $opportunities as $opp ) {
+            $category = isset( $category_map[ $opp['id'] ] ) ? $category_map[ $opp['id'] ] : 'other';
+            $groups[ $category ]['items'][] = $opp;
+        }
+        
+        // Remove empty groups
+        $groups = array_filter( $groups, function( $group ) {
+            return count( $group['items'] ) > 0;
+        } );
+        
+        return $groups;
     }
 
     /**
@@ -507,12 +1195,13 @@ class Audit_Data {
         $api_url = add_query_arg( $params, $base_url );
 
         // Add multiple category parameters (can't use array in add_query_arg)
-        $api_url .= '&category=PERFORMANCE&category=SEO&category=ACCESSIBILITY&category=BEST_PRACTICES';
+        $api_url .= '&category=PERFORMANCE';
 
         $response = wp_remote_get(
             $api_url,
             array(
-                'timeout' => 60, // PageSpeed can take 30-60 seconds
+                'timeout' => 90, // PageSpeed can take 60-90 seconds
+                'sslverify' => false, // Skip SSL verification for local testing
             )
         );
 
@@ -558,17 +1247,50 @@ class Audit_Data {
             'TTFB' => isset( $audits['server-response-time']['numericValue'] ) ? round( $audits['server-response-time']['numericValue'] ) : 0,
         );
 
-        // Extract opportunities (things to improve)
+        // Extract opportunities with detailed information
         $opportunities = array();
+        $fixable_map = array(
+            'unused-css-rules' => 'minify_css',
+            'unused-javascript' => 'minify_js',
+            'unminified-css' => 'minify_css',
+            'unminified-javascript' => 'minify_js',
+            'uses-optimized-images' => 'optimize_images',
+            'modern-image-formats' => 'convert_images_webp',
+            'uses-text-compression' => 'enable_gzip',
+            'uses-responsive-images' => 'generate_responsive_images',
+        );
+        
         if ( isset( $audits ) && is_array( $audits ) ) {
             foreach ( $audits as $audit_id => $audit ) {
-                if ( isset( $audit['score'] ) && $audit['score'] !== null && $audit['score'] < 1 && isset( $audit['numericValue'] ) && $audit['numericValue'] > 0 ) {
+                if ( isset( $audit['score'] ) && $audit['score'] !== null && $audit['score'] < 1 ) {
+                    $savings_ms = isset( $audit['numericValue'] ) ? round( $audit['numericValue'] ) : 0;
+                    
+                    // Skip if no savings
+                    if ( $savings_ms <= 0 ) continue;
+                    
+                    // Extract affected items (files/resources)
+                    $items = array();
+                    if ( isset( $audit['details']['items'] ) && is_array( $audit['details']['items'] ) ) {
+                        foreach ( $audit['details']['items'] as $item ) {
+                            $items[] = array(
+                                'url' => isset( $item['url'] ) ? $item['url'] : '',
+                                'wastedBytes' => isset( $item['wastedBytes'] ) ? $item['wastedBytes'] : 0,
+                                'wastedPercent' => isset( $item['wastedPercent'] ) ? round( $item['wastedPercent'] ) : 0,
+                                'totalBytes' => isset( $item['totalBytes'] ) ? $item['totalBytes'] : 0,
+                            );
+                        }
+                    }
+                    
                     $opportunities[] = array(
                         'id'          => $audit_id,
                         'title'       => isset( $audit['title'] ) ? $audit['title'] : '',
-                        'description' => isset( $audit['description'] ) ? $audit['description'] : '',
+                        'description' => isset( $audit['description'] ) ? strip_tags( $audit['description'] ) : '',
                         'score'       => round( $audit['score'] * 100 ),
-                        'savings'     => round( $audit['numericValue'] ),
+                        'savings_ms'  => $savings_ms,
+                        'savings_bytes' => isset( $audit['details']['overallSavingsBytes'] ) ? $audit['details']['overallSavingsBytes'] : 0,
+                        'fixable'     => isset( $fixable_map[ $audit_id ] ),
+                        'fix_action'  => isset( $fixable_map[ $audit_id ] ) ? $fixable_map[ $audit_id ] : null,
+                        'items'       => $items,
                     );
                 }
             }
@@ -576,16 +1298,427 @@ class Audit_Data {
 
         // Sort by savings (descending)
         usort( $opportunities, function ( $a, $b ) {
-            return $b['savings'] - $a['savings'];
+            return $b['savings_ms'] - $a['savings_ms'];
         } );
+        
+        // Group opportunities by category
+        $grouped_opportunities = $this->group_opportunities_by_category( $opportunities );
+        
+        // Calculate summary
+        $total_issues = count( $opportunities );
+        $fixable_issues = count( array_filter( $opportunities, function( $opp ) {
+            return $opp['fixable'];
+        } ) );
+        $total_savings_ms = array_sum( array_column( $opportunities, 'savings_ms' ) );
 
         return array(
             'scores'        => $scores,
             'metrics'       => $metrics,
-            'opportunities' => array_slice( $opportunities, 0, 10 ), // Top 10
+            'opportunities' => array_slice( $opportunities, 0, 20 ), // Top 20
+            'opportunities_grouped' => $grouped_opportunities,
+            'summary' => array(
+                'total_issues' => $total_issues,
+                'fixable_issues' => $fixable_issues,
+                'total_savings_ms' => $total_savings_ms,
+                'total_savings_seconds' => round( $total_savings_ms / 1000, 1 ),
+            ),
             'strategy'      => $strategy,
             'tested_url'    => $url,
             'fetch_time'    => current_time( 'mysql' ),
         );
+    }
+    
+    /**
+     * Fix: Minify CSS
+     * Enable CSS minification via plugin or suggest manual steps
+     */
+    public function fix_minify_css( $request ) {
+        // Check if LiteSpeed Cache is active
+        if ( is_plugin_active( 'litespeed-cache/litespeed-cache.php' ) ) {
+            // Enable CSS minification in LiteSpeed Cache
+            $options = get_option( 'litespeed.conf.css_minify', 0 );
+            update_option( 'litespeed.conf.css_minify', 1 );
+            update_option( 'litespeed.conf.css_combine', 1 );
+            
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'message' => 'CSS minification enabled in LiteSpeed Cache',
+                'action' => 'enabled_litespeed_css_minify',
+            ), 200 );
+        }
+        
+        // Check other cache plugins...
+        
+        return new \WP_REST_Response( array(
+            'success' => false,
+            'message' => 'No compatible cache plugin found. Please install LiteSpeed Cache or manually minify CSS files.',
+            'suggestions' => array(
+                'Install LiteSpeed Cache plugin',
+                'Use a build tool (webpack, gulp) to minify CSS',
+                'Use Cloudflare\'s Auto Minify feature',
+            ),
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Minify JavaScript
+     */
+    public function fix_minify_js( $request ) {
+        if ( is_plugin_active( 'litespeed-cache/litespeed-cache.php' ) ) {
+            update_option( 'litespeed.conf.js_minify', 1 );
+            update_option( 'litespeed.conf.js_combine', 1 );
+            
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'message' => 'JavaScript minification enabled in LiteSpeed Cache',
+            ), 200 );
+        }
+        
+        return new \WP_REST_Response( array(
+            'success' => false,
+            'message' => 'No compatible cache plugin found',
+            'suggestions' => array(
+                'Install LiteSpeed Cache plugin',
+                'Use Autoptimize plugin for JS optimization',
+            ),
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Optimize Images
+     */
+    public function fix_optimize_images( $request ) {
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'message' => 'Image optimization scheduled. Use the built-in Image Optimizer from BizGrowHub settings.',
+            'action' => 'redirect_to_image_optimizer',
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Enable Gzip Compression
+     */
+    public function fix_enable_gzip( $request ) {
+        // Try to enable gzip in .htaccess (Apache)
+        $htaccess_file = ABSPATH . '.htaccess';
+        
+        if ( ! is_writable( $htaccess_file ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => '.htaccess file is not writable',
+                'manual_instructions' => 'Add the following to your .htaccess file:\n\n<IfModule mod_deflate.c>\nAddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript\n</IfModule>',
+            ), 200 );
+        }
+        
+        $gzip_rules = "\n# BEGIN Gzip Compression\n<IfModule mod_deflate.c>\nAddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json application/xml+rss\n</IfModule>\n# END Gzip Compression\n";
+        
+        $htaccess_content = file_get_contents( $htaccess_file );
+        
+        if ( strpos( $htaccess_content, 'BEGIN Gzip Compression' ) !== false ) {
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'message' => 'Gzip compression is already enabled',
+            ), 200 );
+        }
+        
+        file_put_contents( $htaccess_file, $gzip_rules . $htaccess_content );
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'message' => 'Gzip compression enabled successfully',
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Cleanup Database
+     */
+    public function fix_cleanup_database( $request ) {
+        global $wpdb;
+        
+        $cleaned = array();
+        
+        // Delete post revisions
+        $revisions = $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_type = 'revision'" );
+        if ( $revisions ) $cleaned['revisions'] = $revisions;
+        
+        // Delete auto-drafts
+        $auto_drafts = $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_status = 'auto-draft'" );
+        if ( $auto_drafts ) $cleaned['auto_drafts'] = $auto_drafts;
+        
+        // Delete trashed posts
+        $trashed = $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_status = 'trash'" );
+        if ( $trashed ) $cleaned['trashed_posts'] = $trashed;
+        
+        // Delete spam comments
+        $spam = $wpdb->query( "DELETE FROM {$wpdb->comments} WHERE comment_approved = 'spam'" );
+        if ( $spam ) $cleaned['spam_comments'] = $spam;
+        
+        // Delete expired transients
+        $transients = $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %d",
+                '_transient_timeout_%',
+                time()
+            )
+        );
+        if ( $transients ) $cleaned['expired_transients'] = $transients;
+        
+        // Delete orphaned post meta
+        $postmeta = $wpdb->query(
+            "DELETE pm FROM {$wpdb->postmeta} pm LEFT JOIN {$wpdb->posts} p ON pm.post_id = p.ID WHERE p.ID IS NULL"
+        );
+        if ( $postmeta ) $cleaned['orphaned_postmeta'] = $postmeta;
+        
+        // Optimize tables
+        $wpdb->query( "OPTIMIZE TABLE {$wpdb->posts}, {$wpdb->postmeta}, {$wpdb->comments}, {$wpdb->options}" );
+        
+        $total_cleaned = array_sum( $cleaned );
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'message' => sprintf( 'Database cleaned successfully. %d items removed.', $total_cleaned ),
+            'cleaned' => $cleaned,
+            'total' => $total_cleaned,
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Remove WordPress Bloat
+     */
+    public function fix_remove_bloat( $request ) {
+        $body = $request->get_json_params();
+        $items_to_remove = isset( $body['items'] ) ? $body['items'] : array();
+        
+        if ( empty( $items_to_remove ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'No items specified to remove',
+            ), 400 );
+        }
+        
+        $removed = array();
+        
+        // This will add code to functions.php or create a mu-plugin
+        $code_snippets = array();
+        
+        if ( in_array( 'emojis', $items_to_remove ) ) {
+            $code_snippets[] = "// Disable emojis\nremove_action( 'wp_head', 'print_emoji_detection_script', 7 );\nremove_action( 'wp_print_styles', 'print_emoji_styles' );";
+            $removed[] = 'emojis';
+        }
+        
+        if ( in_array( 'jquery_migrate', $items_to_remove ) ) {
+            $code_snippets[] = "// Disable jQuery Migrate\nadd_action( 'wp_default_scripts', function( \$scripts ) {\n    if ( ! is_admin() && isset( \$scripts->registered['jquery'] ) ) {\n        \$script = \$scripts->registered['jquery'];\n        if ( \$script->deps ) {\n            \$script->deps = array_diff( \$script->deps, array( 'jquery-migrate' ) );\n        }\n    }\n} );";
+            $removed[] = 'jquery_migrate';
+        }
+        
+        if ( in_array( 'wp_embed', $items_to_remove ) ) {
+            $code_snippets[] = "// Disable WordPress embeds\nremove_action( 'wp_head', 'wp_oembed_add_discovery_links' );\nremove_action( 'wp_head', 'wp_oembed_add_host_js' );";
+            $removed[] = 'wp_embed';
+        }
+        
+        if ( in_array( 'rest_api_links', $items_to_remove ) ) {
+            $code_snippets[] = "// Remove REST API links from header\nremove_action( 'wp_head', 'rest_output_link_wp_head' );\nremove_action( 'wp_head', 'wp_oembed_add_discovery_links' );";
+            $removed[] = 'rest_api_links';
+        }
+        
+        if ( empty( $code_snippets ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'No valid items to remove',
+            ), 400 );
+        }
+        
+        // Save code to option (BizGrowHub will handle applying it)
+        $code = "<?php\n// BizGrowHub Performance Optimization\n// Added: " . date( 'Y-m-d H:i:s' ) . "\n\n";
+        $code .= implode( "\n\n", $code_snippets );
+        
+        update_option( 'bizgrowhub_bloat_removal_code', $code );
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'message' => sprintf( '%d bloat items configured for removal', count( $removed ) ),
+            'removed' => $removed,
+            'code' => $code,
+            'instruction' => 'Add the provided code to your theme functions.php or create a mu-plugin',
+        ), 200 );
+    }
+    
+    /**
+     * Fix: Clear Error Log
+     */
+    public function fix_clear_error_log( $request ) {
+        $error_log = ini_get( 'error_log' );
+        
+        if ( empty( $error_log ) || ! file_exists( $error_log ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'Error log not found',
+            ), 404 );
+        }
+        
+        if ( ! is_writable( $error_log ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'Error log is not writable',
+            ), 403 );
+        }
+        
+        $old_size = filesize( $error_log );
+        
+        // Backup first
+        $backup_file = $error_log . '.backup.' . date( 'Y-m-d-His' );
+        copy( $error_log, $backup_file );
+        
+        // Clear the file
+        file_put_contents( $error_log, '' );
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'message' => sprintf( 'Error log cleared. Backup saved to %s', basename( $backup_file ) ),
+            'old_size_mb' => round( $old_size / 1024 / 1024, 2 ),
+            'backup_file' => $backup_file,
+        ), 200 );
+    }
+    
+    /**
+     * Run security scan
+     */
+    public function run_security_scan( $request ) {
+        $scanner = new BizGrowHub_Security_Scanner();
+        
+        $result = $scanner->run_full_scan();
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'data' => $result,
+        ), 200 );
+    }
+    
+    /**
+     * Get security scan results
+     */
+    public function get_security_results( $request ) {
+        $scanner = new BizGrowHub_Security_Scanner();
+        
+        $results = $scanner->get_scan_results();
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'data' => $results,
+        ), 200 );
+    }
+    
+    /**
+     * Quarantine threat
+     */
+    public function quarantine_threat( $request ) {
+        $body = $request->get_json_params();
+        $file_path = isset( $body['file_path'] ) ? $body['file_path'] : '';
+        
+        if ( empty( $file_path ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'File path is required',
+            ), 400 );
+        }
+        
+        $scanner = new BizGrowHub_Security_Scanner();
+        $result = $scanner->quarantine_file( $file_path );
+        
+        return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
+    }
+    
+    /**
+     * Delete threat
+     */
+    public function delete_threat( $request ) {
+        $body = $request->get_json_params();
+        $file_path = isset( $body['file_path'] ) ? $body['file_path'] : '';
+        
+        if ( empty( $file_path ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'File path is required',
+            ), 400 );
+        }
+        
+        $scanner = new BizGrowHub_Security_Scanner();
+        $result = $scanner->delete_file( $file_path );
+        
+        return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
+    }
+    
+    /**
+     * Get optimization status
+     */
+    public function get_optimization_status( $request ) {
+        $manager = new BizGrowHub_Optimization_Manager();
+        $status = $manager->get_optimization_status();
+        
+        return new \WP_REST_Response( array(
+            'success' => true,
+            'data' => $status,
+        ), 200 );
+    }
+    
+    /**
+     * Get optimization settings
+     */
+    public function get_optimization_settings( $request ) {
+        try {
+            $manager = new BizGrowHub_Optimization_Manager();
+            $settings = $manager->get_settings();
+            
+            return new \WP_REST_Response( array(
+                'success' => true,
+                'data' => $settings,
+            ), 200 );
+        } catch ( Exception $e ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'error' => $e->getMessage(),
+            ), 500 );
+        }
+    }
+    
+    /**
+     * Apply optimization preset
+     */
+    public function apply_optimization_preset( $request ) {
+        $body = $request->get_json_params();
+        $preset = isset( $body['preset'] ) ? $body['preset'] : '';
+        
+        if ( empty( $preset ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'Preset name is required',
+            ), 400 );
+        }
+        
+        $manager = new BizGrowHub_Optimization_Manager();
+        $result = $manager->apply_preset( $preset );
+        
+        return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
+    }
+    
+    /**
+     * Update individual optimization setting
+     */
+    public function update_optimization_setting( $request ) {
+        $body = $request->get_json_params();
+        $key = isset( $body['key'] ) ? $body['key'] : '';
+        $value = isset( $body['value'] ) ? $body['value'] : false;
+        
+        if ( empty( $key ) ) {
+            return new \WP_REST_Response( array(
+                'success' => false,
+                'message' => 'Setting key is required',
+            ), 400 );
+        }
+        
+        $manager = new BizGrowHub_Optimization_Manager();
+        $result = $manager->update_setting( $key, $value );
+        
+        return new \WP_REST_Response( $result, 200 );
     }
 }

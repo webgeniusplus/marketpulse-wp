@@ -77,6 +77,7 @@ require_once BIZGROWHUB_PLUGIN_DIR . 'includes/class-order-sync.php';
 require_once BIZGROWHUB_PLUGIN_DIR . 'includes/class-incomplete-checkout.php';
 require_once BIZGROWHUB_PLUGIN_DIR . 'includes/class-image-optimizer.php';
 require_once BIZGROWHUB_PLUGIN_DIR . 'includes/class-audit-data.php';
+// require_once BIZGROWHUB_PLUGIN_DIR . 'includes/class-optimization-init.php';
 
 // Bootstrap the plugin
 class BizGrowHub_Plugin {
