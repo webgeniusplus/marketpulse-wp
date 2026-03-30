@@ -56,6 +56,53 @@ class Audit_Data {
             status_header( 200 );
             exit;
         }
+        
+        // Start output buffering to catch and clean any PHP errors/notices
+        // This prevents WP_DEBUG notices from breaking JSON responses
+        ob_start( array( $this, 'clean_json_response' ) );
+    }
+    
+    /**
+     * Clean JSON response by removing any HTML errors/notices
+     * Fixes issue where WP_DEBUG_DISPLAY outputs HTML before JSON
+     * 
+     * @param string $buffer Output buffer content
+     * @return string Cleaned JSON output
+     */
+    public function clean_json_response( $buffer ) {
+        // Only clean if this looks like a REST API request
+        if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
+            return $buffer;
+        }
+        
+        // Only clean BizGrowHub endpoints
+        if ( strpos( $_SERVER['REQUEST_URI'], '/wp-json/bizgrowhub/' ) === false ) {
+            return $buffer;
+        }
+        
+        // Find the first '{' which starts the JSON
+        $json_start = strpos( $buffer, '{' );
+        
+        if ( $json_start === false ) {
+            // No JSON found, return as-is
+            return $buffer;
+        }
+        
+        if ( $json_start > 0 ) {
+            // There's HTML/PHP errors before the JSON, strip them
+            $html_prefix = substr( $buffer, 0, $json_start );
+            
+            // Log the stripped content for debugging
+            if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+                error_log( 'BizGrowHub: Stripped HTML prefix from REST API response (' . strlen( $html_prefix ) . ' bytes)' );
+            }
+            
+            // Return only the JSON part
+            return substr( $buffer, $json_start );
+        }
+        
+        // Clean JSON, return as-is
+        return $buffer;
     }
 
     /**
