@@ -22,7 +22,13 @@ class Audit_Data {
         $this->api_client = new API_Client();
         
         // Start output buffering VERY early to catch all PHP errors/notices
-        add_action( 'init', array( $this, 'start_output_buffer' ), 1 );
+        // Use parse_request instead of init to ensure REQUEST_URI is available
+        add_action( 'parse_request', array( $this, 'start_output_buffer' ), 1 );
+        
+        // Also try to start even earlier if REQUEST_URI is already set
+        if ( isset( $_SERVER['REQUEST_URI'] ) && strpos( $_SERVER['REQUEST_URI'], '/wp-json/bizgrowhub/' ) !== false ) {
+            ob_start( array( $this, 'clean_json_response' ) );
+        }
         
         // Add CORS headers BEFORE REST API init
         add_action( 'rest_api_init', array( $this, 'add_cors_headers' ), 5 );
@@ -37,8 +43,25 @@ class Audit_Data {
      */
     public function start_output_buffer() {
         // Only buffer REST API requests to BizGrowHub endpoints
-        if ( isset( $_SERVER['REQUEST_URI'] ) && strpos( $_SERVER['REQUEST_URI'], '/wp-json/bizgrowhub/' ) !== false ) {
-            ob_start( array( $this, 'clean_json_response' ) );
+        $request_uri = isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '';
+        
+        if ( strpos( $request_uri, '/wp-json/bizgrowhub/' ) !== false ) {
+            // Check if buffer is already started (avoid nested buffers)
+            $buffers = ob_get_status( true );
+            $already_buffering = false;
+            
+            if ( ! empty( $buffers ) ) {
+                foreach ( $buffers as $buffer ) {
+                    if ( isset( $buffer['name'] ) && $buffer['name'] === 'BizGrowHub\\Audit_Data::clean_json_response' ) {
+                        $already_buffering = true;
+                        break;
+                    }
+                }
+            }
+            
+            if ( ! $already_buffering ) {
+                ob_start( array( $this, 'clean_json_response' ) );
+            }
         }
     }
 
