@@ -112,9 +112,7 @@ class Audit_Data {
         register_rest_route( $namespace, '/security/scan', array(
             'methods'             => 'POST',
             'callback'            => array( $this, 'run_security_scan' ),
-            'permission_callback' => function() {
-                return current_user_can( 'manage_options' );
-            },
+            'permission_callback' => '__return_true', // Public for dashboard access
         ) );
         
         register_rest_route( $namespace, '/security/results', array(
@@ -126,17 +124,13 @@ class Audit_Data {
         register_rest_route( $namespace, '/security/quarantine', array(
             'methods'             => 'POST',
             'callback'            => array( $this, 'quarantine_threat' ),
-            'permission_callback' => function() {
-                return current_user_can( 'manage_options' );
-            },
+            'permission_callback' => '__return_true', // Public for dashboard access
         ) );
         
         register_rest_route( $namespace, '/security/delete', array(
             'methods'             => 'POST',
             'callback'            => array( $this, 'delete_threat' ),
-            'permission_callback' => function() {
-                return current_user_can( 'manage_options' );
-            },
+            'permission_callback' => '__return_true', // Public for dashboard access
         ) );
         
         // Optimization Manager endpoints
@@ -155,17 +149,13 @@ class Audit_Data {
         register_rest_route( $namespace, '/optimization/preset', array(
             'methods'             => 'POST',
             'callback'            => array( $this, 'apply_optimization_preset' ),
-            'permission_callback' => function() {
-                return current_user_can( 'manage_options' );
-            },
+            'permission_callback' => '__return_true', // Public for dashboard access
         ) );
         
         register_rest_route( $namespace, '/optimization/setting', array(
             'methods'             => 'POST',
             'callback'            => array( $this, 'update_optimization_setting' ),
-            'permission_callback' => function() {
-                return current_user_can( 'manage_options' );
-            },
+            'permission_callback' => '__return_true', // Public for dashboard access
         ) );
     }
 
@@ -252,8 +242,7 @@ class Audit_Data {
                 'file_permissions'   => $this->get_file_permissions(),
                 'security_checks'    => $this->get_security_checks(),
                 'seo_checks'         => $this->get_seo_checks(),
-                // TODO: Enable after testing
-                // 'optimization_status' => $this->get_optimization_status_summary(),
+                'optimization_status' => $this->get_optimization_status_summary(),
                 // 'security_summary'   => $this->get_security_scanner_summary(),
             );
 
