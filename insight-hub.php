@@ -37,6 +37,7 @@ define( 'BIZGROWHUB_ENDPOINT_REMOTE_ACTIONS_PULL', '/remote-actions/pull' );
 define( 'BIZGROWHUB_ENDPOINT_REMOTE_ACTIONS_REPORT', '/remote-actions/report' );
 define( 'BIZGROWHUB_ENDPOINT_WOO_GUARD_REPORT', '/woo-guard/report' );
 define( 'BIZGROWHUB_ENDPOINT_ORDER_WEBHOOK', '/orders/webhook' );
+define( 'BIZGROWHUB_ENDPOINT_SEO_SECURITY', '/seo-security/sync' );
 
 // Option keys
 define( 'BIZGROWHUB_OPTION_LICENSE_KEY', 'BIZGROWHUB_license_key' );

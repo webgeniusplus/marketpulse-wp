@@ -21,8 +21,41 @@ class Audit_Data {
     public function __construct() {
         $this->api_client = new API_Client();
         
+        // Add CORS headers BEFORE REST API init
+        add_action( 'rest_api_init', array( $this, 'add_cors_headers' ), 5 );
+        
         // Register REST API endpoint
         add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+    }
+
+    /**
+     * Add CORS headers for BizGrowHub endpoints
+     */
+    public function add_cors_headers() {
+        // Allow requests from bizgrowhub.shop
+        $allowed_origins = array(
+            'https://bizgrowhub.shop',
+            'http://localhost:3000',
+            'http://localhost:3001',
+            'http://localhost:3002',
+        );
+        
+        $origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? $_SERVER['HTTP_ORIGIN'] : '';
+        
+        if ( in_array( $origin, $allowed_origins, true ) ) {
+            header( 'Access-Control-Allow-Origin: ' . $origin );
+            header( 'Access-Control-Allow-Credentials: true' );
+        }
+        
+        header( 'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS' );
+        header( 'Access-Control-Allow-Headers: Authorization, Content-Type, X-WP-Nonce' );
+        header( 'Access-Control-Max-Age: 86400' ); // Cache preflight for 24 hours
+        
+        // Handle preflight OPTIONS request
+        if ( $_SERVER['REQUEST_METHOD'] === 'OPTIONS' ) {
+            status_header( 200 );
+            exit;
+        }
     }
 
     /**
@@ -30,13 +63,6 @@ class Audit_Data {
      */
     public function register_routes() {
         $namespace = 'bizgrowhub/v1';
-        
-        // Add CORS headers for all BizGrowHub endpoints
-        add_action( 'rest_api_init', function() {
-            header( 'Access-Control-Allow-Origin: *' );
-            header( 'Access-Control-Allow-Methods: GET, POST, OPTIONS' );
-            header( 'Access-Control-Allow-Headers: Content-Type, Authorization' );
-        });
         
         // Load security scanner (with error handling)
         if ( file_exists( plugin_dir_path( __FILE__ ) . 'class-security-scanner.php' ) ) {
@@ -598,15 +624,15 @@ class Audit_Data {
      */
     private function get_optimization_status_summary() {
         try {
-            if ( ! class_exists( 'BizGrowHub\\BizGrowHub_Optimization_Manager' ) ) {
+            if ( ! class_exists( 'BizGrowHub_Optimization_Manager' ) ) {
                 $file_path = plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
                 if ( file_exists( $file_path ) ) {
                     require_once $file_path;
                 }
             }
             
-            if ( class_exists( 'BizGrowHub\\BizGrowHub_Optimization_Manager' ) ) {
-                $manager = new BizGrowHub_Optimization_Manager();
+            if ( class_exists( 'BizGrowHub_Optimization_Manager' ) ) {
+                $manager = new \BizGrowHub_Optimization_Manager();
                 return $manager->get_optimization_status();
             }
             
@@ -1692,7 +1718,7 @@ class Audit_Data {
                 require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
             }
             
-            $manager = new BizGrowHub_Optimization_Manager();
+            $manager = new \BizGrowHub_Optimization_Manager();
             $status = $manager->get_optimization_status();
             
             return new \WP_REST_Response( array(
@@ -1712,7 +1738,7 @@ class Audit_Data {
      */
     public function get_optimization_settings( $request ) {
         try {
-            $manager = new BizGrowHub_Optimization_Manager();
+            $manager = new \BizGrowHub_Optimization_Manager();
             $settings = $manager->get_settings();
             
             return new \WP_REST_Response( array(
@@ -1741,7 +1767,7 @@ class Audit_Data {
             ), 400 );
         }
         
-        $manager = new BizGrowHub_Optimization_Manager();
+        $manager = new \BizGrowHub_Optimization_Manager();
         $result = $manager->apply_preset( $preset );
         
         return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
@@ -1762,7 +1788,7 @@ class Audit_Data {
             ), 400 );
         }
         
-        $manager = new BizGrowHub_Optimization_Manager();
+        $manager = new \BizGrowHub_Optimization_Manager();
         $result = $manager->update_setting( $key, $value );
         
         return new \WP_REST_Response( $result, 200 );
