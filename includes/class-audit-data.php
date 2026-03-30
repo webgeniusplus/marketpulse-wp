@@ -728,7 +728,7 @@ class Audit_Data {
             }
             
             if ( class_exists( 'BizGrowHub\\BizGrowHub_Security_Scanner' ) ) {
-                $scanner = new BizGrowHub_Security_Scanner();
+                $scanner = new \BizGrowHub_Security_Scanner();
                 return $scanner->get_security_summary();
             }
             
@@ -1703,7 +1703,7 @@ class Audit_Data {
                 require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
             }
             
-            $scanner = new BizGrowHub_Security_Scanner();
+            $scanner = new \BizGrowHub_Security_Scanner();
             $result = $scanner->run_full_scan();
             
             return new \WP_REST_Response( array(
@@ -1722,7 +1722,7 @@ class Audit_Data {
      * Get security scan results
      */
     public function get_security_results( $request ) {
-        $scanner = new BizGrowHub_Security_Scanner();
+        $scanner = new \BizGrowHub_Security_Scanner();
         
         $results = $scanner->get_scan_results();
         
@@ -1746,7 +1746,7 @@ class Audit_Data {
             ), 400 );
         }
         
-        $scanner = new BizGrowHub_Security_Scanner();
+        $scanner = new \BizGrowHub_Security_Scanner();
         $result = $scanner->quarantine_file( $file_path );
         
         return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
@@ -1766,7 +1766,7 @@ class Audit_Data {
             ), 400 );
         }
         
-        $scanner = new BizGrowHub_Security_Scanner();
+        $scanner = new \BizGrowHub_Security_Scanner();
         $result = $scanner->delete_file( $file_path );
         
         return new \WP_REST_Response( $result, $result['success'] ? 200 : 400 );
