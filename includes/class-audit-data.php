@@ -21,11 +21,25 @@ class Audit_Data {
     public function __construct() {
         $this->api_client = new API_Client();
         
+        // Start output buffering VERY early to catch all PHP errors/notices
+        add_action( 'init', array( $this, 'start_output_buffer' ), 1 );
+        
         // Add CORS headers BEFORE REST API init
         add_action( 'rest_api_init', array( $this, 'add_cors_headers' ), 5 );
         
         // Register REST API endpoint
         add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+    }
+    
+    /**
+     * Start output buffering early to catch PHP errors/notices
+     * Must run before CartFlows and other plugins that may trigger notices
+     */
+    public function start_output_buffer() {
+        // Only buffer REST API requests to BizGrowHub endpoints
+        if ( isset( $_SERVER['REQUEST_URI'] ) && strpos( $_SERVER['REQUEST_URI'], '/wp-json/bizgrowhub/' ) !== false ) {
+            ob_start( array( $this, 'clean_json_response' ) );
+        }
     }
 
     /**
@@ -56,10 +70,6 @@ class Audit_Data {
             status_header( 200 );
             exit;
         }
-        
-        // Start output buffering to catch and clean any PHP errors/notices
-        // This prevents WP_DEBUG notices from breaking JSON responses
-        ob_start( array( $this, 'clean_json_response' ) );
     }
     
     /**
@@ -70,18 +80,24 @@ class Audit_Data {
      * @return string Cleaned JSON output
      */
     public function clean_json_response( $buffer ) {
-        // Only clean if this looks like a REST API request
-        if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
+        // Empty buffer, return as-is
+        if ( empty( $buffer ) ) {
             return $buffer;
         }
         
-        // Only clean BizGrowHub endpoints
-        if ( strpos( $_SERVER['REQUEST_URI'], '/wp-json/bizgrowhub/' ) === false ) {
-            return $buffer;
-        }
+        // Find the first '{' or '[' which starts the JSON
+        $json_start_brace = strpos( $buffer, '{' );
+        $json_start_bracket = strpos( $buffer, '[' );
         
-        // Find the first '{' which starts the JSON
-        $json_start = strpos( $buffer, '{' );
+        // Determine which comes first
+        $json_start = false;
+        if ( $json_start_brace !== false && $json_start_bracket !== false ) {
+            $json_start = min( $json_start_brace, $json_start_bracket );
+        } elseif ( $json_start_brace !== false ) {
+            $json_start = $json_start_brace;
+        } elseif ( $json_start_bracket !== false ) {
+            $json_start = $json_start_bracket;
+        }
         
         if ( $json_start === false ) {
             // No JSON found, return as-is
