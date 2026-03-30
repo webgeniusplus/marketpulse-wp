@@ -38,11 +38,15 @@ class Audit_Data {
             header( 'Access-Control-Allow-Headers: Content-Type, Authorization' );
         });
         
-        // Load security scanner
-        require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+        // Load security scanner (with error handling)
+        if ( file_exists( plugin_dir_path( __FILE__ ) . 'class-security-scanner.php' ) ) {
+            require_once plugin_dir_path( __FILE__ ) . 'class-security-scanner.php';
+        }
         
-        // Load optimization manager
-        require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+        // Load optimization manager (with error handling)
+        if ( file_exists( plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php' ) ) {
+            require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
+        }
 
         // Public endpoint (no auth required - for testing)
         register_rest_route( $namespace, '/audit-data', array(
