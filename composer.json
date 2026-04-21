@@ -1,0 +1,22 @@
+{
+    "name": "bizgrowhub/bizgrowhub-wp",
+    "description": "BizGrowHub WordPress plugin - connects WordPress/WooCommerce to BizGrowHub dashboard",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "league/container": "^4.2"
+    },
+    "require-dev": {
+        "humbug/php-scoper": "^0.18"
+    },
+    "autoload": {
+        "psr-4": {
+            "BizGrowHub\\": "src/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

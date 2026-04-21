@@ -1,0 +1,17 @@
+.git/
+.gitignore
+.distignore
+node_modules/
+dist/
+scoper.inc.php
+build.sh
+composer.json
+composer.lock
+vendor/humbug/
+vendor/bin/
+tests/
+*.md
+.env
+.env.*
+phpunit.xml
+phpcs.xml

@@ -1,0 +1,30 @@
+# Composer
+vendor/
+
+# Node
+node_modules/
+
+# Build artifacts
+dist/
+*.zip
+
+# IDE
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Backups
+bizgrowhub-backups/

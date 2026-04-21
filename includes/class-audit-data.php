@@ -75,6 +75,7 @@ class Audit_Data {
             'http://localhost:3000',
             'http://localhost:3001',
             'http://localhost:3002',
+            'http://localhost:8080',  // BizGrowHub dashboard dev server
         );
         
         $origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? $_SERVER['HTTP_ORIGIN'] : '';
@@ -160,6 +161,21 @@ class Audit_Data {
             require_once plugin_dir_path( __FILE__ ) . 'class-optimization-manager.php';
         }
 
+        // Lightweight ping endpoint to check if plugin is active + licensed
+        register_rest_route( $namespace, '/ping', array(
+            'methods'             => 'GET',
+            'callback'            => function() {
+                $license_status = get_option( 'BIZGROWHUB_license_status', '' );
+                $is_active      = ( $license_status === 'active' );
+                return new \WP_REST_Response( array(
+                    'active'    => $is_active,
+                    'version'   => defined( 'BIZGROWHUB_VERSION' ) ? BIZGROWHUB_VERSION : '1.0.0',
+                    'timestamp' => current_time( 'mysql' ),
+                ), 200 );
+            },
+            'permission_callback' => '__return_true',
+        ) );
+        
         // Public endpoint (no auth required - for testing)
         register_rest_route( $namespace, '/audit-data', array(
             'methods'             => 'GET',
